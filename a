@@ -1,0 +1,79 @@
+// ==UserScript==
+// @name        YouTube Ad Fast-Forward + Auto-Skip (Midroll Fix)
+// @namespace   http://tampermonkey.net/
+// @version     1.2
+// @description Fast-forwards ads and auto-clicks "Skip ad" button (including mid-roll)
+// @author      
+// @match       https://www.youtube.com/*
+// @grant       none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    let wasAdPlaying = false;
+
+    function isAdPlaying() {
+        return !!document.querySelector('.ad-showing, .ad-interrupting');
+    }
+
+    function getVideo() {
+        return document.querySelector('video');
+    }
+
+    function skipOrFastForward() {
+        const video = getVideo();
+        if (!video) return;
+
+        // Find skip button (multiple selectors for reliability)
+        const skipButton = document.querySelector(
+            '.ytp-ad-skip-button-modern, .ytp-skip-ad-button, ' +
+            'button[aria-label^="Skip ad"], button[aria-label*="Skip"], ' +
+            '.ytp-ad-skip-button'
+        );
+
+        if (skipButton && skipButton.offsetParent !== null) {
+            // Button is visible → click it
+            skipButton.click();
+            // Just in case, jump to end too
+            video.currentTime = video.duration || 9999;
+            restoreVideo(video);
+        } else if (isAdPlaying()) {
+            // No skip button yet → fast-forward
+            video.muted = true;
+            video.playbackRate = 16;
+            video.currentTime += 4; // jump ~4 seconds every 300 ms
+        }
+    }
+
+    function restoreVideo(video) {
+        if (video) {
+            video.muted = false;
+            video.playbackRate = 1;
+        }
+    }
+
+    // Main check loop
+    setInterval(() => {
+        const video = getVideo();
+        const adActive = isAdPlaying();
+
+        if (adActive) {
+            skipOrFastForward();
+            wasAdPlaying = true;
+        } else if (wasAdPlaying) {
+            // Ad just ended → clean up
+            restoreVideo(video);
+            wasAdPlaying = false;
+        }
+    }, 500);
+
+    // Re-check after navigation (mid-rolls can appear after page change)
+    document.addEventListener('yt-navigate-finish', () => {
+        const video = getVideo();
+        if (video) restoreVideo(video);
+    });
+
+    // Initial check
+    if (isAdPlaying()) skipOrFastForward();
+})();
